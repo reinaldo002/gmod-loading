@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PythonGroup Jukebox</title>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  /* Reproductor visible de 200x200 (minimo que exige YouTube) */
+  #player { width: 200px; height: 200px; display: block; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+/*
+  PythonGroup Jukebox - reproductor para Garry's Mod
+  El juego controla esta pagina con: jbPlay(id, segundo), jbStop(), jbVolume(0-100)
+  La pagina solo avisa al juego estos eventos (objeto "jb" que crea GMod):
+    jb.ready()                         -> el reproductor esta listo
+    jb.playing(id, duracion, titulo)   -> empezo a sonar
+    jb.error(id, codigo)               -> YouTube no pudo reproducir el video
+    jb.ended(id)                       -> termino
+  No se ejecuta codigo Lua desde aqui.
+*/
+var player = null, ready = false, pending = null, vol = 40, currentId = null;
+
+function gm(fn) {
+  try {
+    if (window.jb && typeof window.jb[fn] === "function") {
+      window.jb[fn].apply(window.jb, Array.prototype.slice.call(arguments, 1));
+    }
+  } catch (e) {}
+}
+
+function validId(id) { return typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id); }
+
+window.onYouTubeIframeAPIReady = function () {
+  player = new YT.Player("player", {
+    width: 200,
+    height: 200,
+    playerVars: {
+      autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+      modestbranding: 1, playsinline: 1, rel: 0,
+      origin: window.location.origin
+    },
+    events: {
+      onReady: function () {
+        ready = true;
+        player.setVolume(vol);
+        gm("ready");
+        if (pending) { var p = pending; pending = null; jbPlay(p[0], p[1]); }
+      },
+      onStateChange: function (e) {
+        if (e.data === YT.PlayerState.PLAYING) {
+          var d = Math.floor(player.getDuration() || 0);
+          var t = "";
+          try { t = (player.getVideoData && player.getVideoData().title) || ""; } catch (x) {}
+          gm("playing", currentId || "", d, t);
+        } else if (e.data === YT.PlayerState.ENDED) {
+          gm("ended", currentId || "");
+        }
+      },
+      onError: function (e) { gm("error", currentId || "", e.data); }
+    }
+  });
+};
+
+function jbPlay(id, start) {
+  if (!validId(id)) return;
+  currentId = id;
+  if (!ready) { pending = [id, start]; return; }
+  player.loadVideoById({ videoId: id, startSeconds: Math.max(0, Math.floor(start || 0)) });
+  player.setVolume(vol);
+}
+
+function jbStop() {
+  currentId = null; pending = null;
+  if (ready) player.stopVideo();
+}
+
+function jbVolume(v) {
+  vol = Math.max(0, Math.min(100, Math.floor(Number(v) || 0)));
+  if (ready) player.setVolume(vol);
+}
+
+(function () {
+  var s = document.createElement("script");
+  s.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

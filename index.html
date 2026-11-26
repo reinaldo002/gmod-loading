@@ -88,7 +88,7 @@ var CONFIG = {
 
 var $ = function (id) { return document.getElementById(id); };
 var total = 0, needed = 0, stage = 0, started = false, queue = [], busy = false;
-var recentFiles = [], statuses = [];
+var recentFiles = [], statuses = [], seenFiles = {}, downloaded = 0;
 
 var STATUS_ES = {
   "Retrieving server info": "obteniendo info del servidor",
@@ -137,8 +137,11 @@ function drawBar(pct, extra) {
                        (extra ? '  <span class="c">' + extra + '</span>' : "") + ' <span class="cursor"></span>';
 }
 function refreshBar() {
-  if (total > 0) drawBar((total - needed) / total * 100, (total - needed) + "/" + total + " archivos");
-  else drawBar(stage);
+  if (total > 0) {
+    // GMod no siempre avisa SetFilesNeeded: usamos tambien los archivos que ya empezaron a bajar
+    var done = Math.min(total, Math.max(total - needed, downloaded - 1, 0));
+    drawBar(done / total * 100, done + "/" + total + " archivos");
+  } else drawBar(stage);
 }
 
 /* ---------- Funciones que llama Garry's Mod ---------- */
@@ -166,6 +169,10 @@ window.SetFilesTotal = function (t) { total = t; needed = t; refreshBar(); };
 window.SetFilesNeeded = function (n) { needed = n; refreshBar(); };
 
 window.DownloadingFile = function (f) {
+  if (seenFiles[f]) return;            // GMod a veces avisa dos veces el mismo archivo
+  seenFiles[f] = true;
+  downloaded++;
+  refreshBar();
   recentFiles.push(f);
   if (recentFiles.length > CONFIG.maxFileLines) recentFiles.shift();
   var out = "";

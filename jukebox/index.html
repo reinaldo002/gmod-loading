@@ -23,7 +23,7 @@
     jb.ended(id)                       -> termino
   No se ejecuta codigo Lua desde aqui.
 */
-var player = null, ready = false, pending = null, vol = 40, currentId = null;
+var player = null, ready = false, pending = null, vol = 40, currentId = null, maxDur = 0;
 
 function gm(fn) {
   try {
@@ -54,11 +54,15 @@ window.onYouTubeIframeAPIReady = function () {
       onStateChange: function (e) {
         if (e.data === YT.PlayerState.PLAYING) {
           var d = Math.floor(player.getDuration() || 0);
+          if (d > maxDur) maxDur = d;
           var t = "";
           try { t = (player.getVideoData && player.getVideoData().title) || ""; } catch (x) {}
           gm("playing", currentId || "", d, t);
         } else if (e.data === YT.PlayerState.ENDED) {
-          gm("ended", currentId || "");
+          // Solo avisa si de verdad llego al final de la cancion (no de un anuncio)
+          var d2 = Math.max(maxDur, Math.floor(player.getDuration() || 0));
+          var ct = Math.floor(player.getCurrentTime ? player.getCurrentTime() : 0);
+          if (d2 > 0 && ct >= d2 - 5) gm("ended", currentId || "");
         }
       },
       onError: function (e) { gm("error", currentId || "", e.data); }
@@ -68,7 +72,7 @@ window.onYouTubeIframeAPIReady = function () {
 
 function jbPlay(id, start) {
   if (!validId(id)) return;
-  currentId = id;
+  currentId = id; maxDur = 0;
   if (!ready) { pending = [id, start]; return; }
   player.loadVideoById({ videoId: id, startSeconds: Math.max(0, Math.floor(start || 0)) });
   player.setVolume(vol);
@@ -83,6 +87,18 @@ function jbVolume(v) {
   vol = Math.max(0, Math.min(100, Math.floor(Number(v) || 0)));
   if (ready) player.setVolume(vol);
 }
+
+// Mientras suena, reporta la duracion cada 5 s (durante anuncios YouTube puede
+// informar la duracion del anuncio; el juego se queda con la mayor reportada)
+setInterval(function () {
+  if (!ready || !currentId || !player.getPlayerState) return;
+  if (player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+  var dd = Math.floor(player.getDuration() || 0);
+  if (dd > maxDur) maxDur = dd;
+  var t = "";
+  try { t = (player.getVideoData && player.getVideoData().title) || ""; } catch (x) {}
+  gm("playing", currentId, Math.floor(player.getDuration() || 0), t);
+}, 5000);
 
 (function () {
   var s = document.createElement("script");
